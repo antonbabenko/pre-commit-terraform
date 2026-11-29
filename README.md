@@ -981,6 +981,14 @@ To replicate functionality in `terraform_docs` hook:
         - --hook-config=--delegate-chdir
     ```
 
+3. `tflint` can only inspect modules that are present in `.terraform/modules`, so rules that traverse remote modules fail with `module is not found. Did you run "terraform init"?`. Pass `--hook-config=--tf-get=true` (the value must be `true`; the flag alone does nothing) to run `terraform get` in every directory before `tflint` starts. It is opt-in, because it costs an extra Terraform process per directory even when nothing has to be downloaded. The Terraform/OpenTofu binary is resolved like in any other hook (`--tf-path`, `PCT_TFPATH`, or `terraform`/`tofu` on `PATH`).
+
+    ```yaml
+    - id: terraform_tflint
+      args:
+        - --hook-config=--tf-get=true
+    ```
+
 ### terraform_tfsec (deprecated)
 
 **DEPRECATED**. [tfsec was replaced by trivy](https://github.com/aquasecurity/tfsec/discussions/1994), so please use [`terraform_trivy`](#terraform_trivy).

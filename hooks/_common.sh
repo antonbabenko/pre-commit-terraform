@@ -820,6 +820,50 @@ function common::get_tf_binary_path {
 }
 
 #######################################################################
+# Download Terraform modules required by the configuration
+# Unlike `terraform init` it does not touch providers or the backend,
+# so it is much cheaper to run.
+# Arguments:
+#   command_name (string) command that will run after successful get
+#   dir_path (string) PATH to dir relative to git repo root.
+#     Can be used in error logging
+#   tf_path (string) PATH to Terraform/OpenTofu binary
+#   chdir_in_args (bool) if true - the caller did not change the working
+#     directory itself, so `-chdir` is passed to Terraform instead
+# Outputs:
+#   If failed - print out terraform get output
+#######################################################################
+function common::terraform_get {
+  local -r command_name=$1
+  local -r dir_path=$2
+  local -r tf_path=$3
+  local -r chdir_in_args=$4
+
+  local -a get_args=()
+  local get_output
+  local exit_code
+
+  # `-chdir` is a global option, so it must precede the subcommand
+  [[ $chdir_in_args == true ]] && get_args+=("-chdir=$dir_path")
+  get_args+=("get")
+
+  # Suppress terraform get color
+  if [ "$PRE_COMMIT_COLOR" = "never" ]; then
+    get_args+=("-no-color")
+  fi
+
+  get_output=$("$tf_path" "${get_args[@]}" 2>&1)
+  exit_code=$?
+
+  if [ $exit_code -ne 0 ]; then
+    common::colorify "red" "'terraform get' failed, '$command_name' skipped: $dir_path"
+    echo -e "$get_output\n\n"
+  fi
+
+  return $exit_code
+}
+
+#######################################################################
 # Run terraform init command
 # Arguments:
 #   command_name (string) command that will tun after successful init
