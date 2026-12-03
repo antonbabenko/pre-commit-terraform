@@ -4,22 +4,33 @@ This is a map of the repository for contributors. Hook *usage* stays in the [REA
 
 ## Layout
 
+### Bash hooks
+
 | Path | Role |
 | --- | --- |
-| `hooks/` | Bash entry points (`<hook_name>.sh`) and shared `_common.sh` |
+| `hooks/` | Bash hooks entry points (`<hook_name>.sh`). Shared internal files starts from the undersore, e.g. `_common.sh` |
+| `tools/install/` | Per-tool install scripts. Used when building the Docker image and at hook run-time by `--hook-config=--tool-version=X.Y.Z` |
+
+### Python hooks
+
+| Path | Role |
+| --- | --- |
 | `src/pre_commit_terraform/` | Python package: CLI parsing, env expansion, `__GIT_WORKING_DIR__`, `terraform_docs_replace` |
-| `tests/pytest/` | Python unit tests (`pytest`) |
-| `tools/entrypoint.sh` | Docker image entrypoint |
-| `tools/install/` | Per-tool install scripts used when building the Docker image |
-| `dependencies/lock-files/` | Pinned Python constraints for reproducible image builds |
-| `.pre-commit-hooks.yaml` | Hook definitions consumed by the [pre-commit framework](https://pre-commit.com/) |
 | `pyproject.toml` / `hatch.toml` | Python project and build config |
+
+### Used by both & other
+
+| Path | Role |
+| --- | --- |
+| `.pre-commit-hooks.yaml` | Hook definitions consumed by the [pre-commit framework](https://pre-commit.com/) and [prek](https://prek.j178.dev/) |
+| `tests/pytest/` | `pytest` tests: unit tests for the Python package and black-box tests for the shell hooks |
 | `tox.ini` | Test environment matrix |
+| `tools/entrypoint.sh` | Docker image entrypoint |
 | `.github/workflows/ci-cd.yml` | PR checks, tox, image build; release on merge to `master` |
 
 ## Hook types
 
-**Shell hooks** (most of them) live in `hooks/<hook_name>.sh`:
+**Shell hooks** live in `hooks/<hook_name>.sh`:
 
 - Source `_common.sh` for `--args`, `--hook-config`, `--env-vars`, env expansion, `__GIT_WORKING_DIR__`, parallelism, and `terraform init`
 - Define `per_dir_hook_unique_part()` for per-directory work
@@ -33,4 +44,4 @@ This is a map of the repository for contributors. Hook *usage* stays in the [REA
 
 ## Local checks
 
-Install pre-commit and run the repo's own hooks before you push. Python tests run with `tox`. Do not hand-edit `CHANGELOG.md`; releases own that file.
+Install pre-commit and run the repo's own hooks before you push. Python tests run with `tox -qq`. Do not hand-edit `CHANGELOG.md`; releases own that file.
