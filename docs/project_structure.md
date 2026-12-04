@@ -15,7 +15,7 @@ This is a map of the repository for contributors. Hook *usage* stays in the [REA
 
 | Path | Role |
 | --- | --- |
-| `src/pre_commit_terraform/` | Python package: CLI parsing, env expansion, `__GIT_WORKING_DIR__`, `terraform_docs_replace` |
+| `src/pre_commit_terraform/` | Python package: CLI parsing, subcommand dispatch, and `terraform_docs_replace` |
 | `pyproject.toml` / `hatch.toml` | Python project and build config |
 
 ### Used by both & other
@@ -26,7 +26,9 @@ This is a map of the repository for contributors. Hook *usage* stays in the [REA
 | `tests/pytest/` | `pytest` tests: unit tests for the Python package and black-box tests for the shell hooks |
 | `tox.ini` | Test environment matrix |
 | `tools/entrypoint.sh` | Docker image entrypoint |
-| `.github/workflows/ci-cd.yml` | PR checks, tox, image build; release on merge to `master` |
+| `.github/workflows/ci-cd.yml` | CI checks, Python package builds, and tox tests |
+| `.github/workflows/build-image-test.yaml` / `.github/workflows/build-image.yaml` | Docker image build checks and publishing |
+| `.github/workflows/release.yml` | Releases for qualifying changes pushed to `master`, or manual dispatch |
 
 ## Hook types
 
