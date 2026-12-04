@@ -47,6 +47,7 @@ jobs:
           - .dockerignore
           - .github/workflows/build-image-test.yaml
           - Dockerfile
+          - hooks/_logging.sh
           - tools/entrypoint.sh
           - tools/install/*.sh
           repair_hook:
@@ -54,6 +55,7 @@ jobs:
           - .github/workflows/build-image-test.yaml
           - .pre-commit-hooks.yaml
           - Dockerfile
+          - hooks/_logging.sh
           - hatch.toml
           - pyproject.toml
           - src/pre_commit_terraform/**

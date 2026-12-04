@@ -160,6 +160,7 @@ COPY tools/entrypoint.sh /entrypoint.sh
 ARG IAC_GUARD_V_VERSION=${IAC_GUARD_V_VERSION:-false}
 ARG INSTALL_ALL=${INSTALL_ALL:-false}
 RUN --mount=type=bind,source=tools/install,target=/install \
+    --mount=type=bind,source=hooks/_logging.sh,target=/hooks/_logging.sh \
     if [ "$INSTALL_ALL" != "false" ]; then export IAC_GUARD_V_VERSION=latest; fi && \
     /install/iac-guard-v.sh && \
     if [ "$IAC_GUARD_V_VERSION" != "false" ]; then \
