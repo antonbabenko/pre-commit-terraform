@@ -31,13 +31,13 @@ jobs:
         echo "files=$( echo "$DIFF" | xargs echo )" >> $GITHUB_OUTPUT
 
     - name: Install shfmt
-      run: >-
-        curl -L "$(
-        curl -s https://api.github.com/repos/mvdan/sh/releases/latest
-        | grep -o -E -m 1 "https://.+?linux_amd64"
-        )"
-        > shfmt
-        && chmod +x shfmt && sudo mv shfmt /usr/bin/
+      shell: bash
+      run: |
+        asset_url="$(curl -fsSL https://api.github.com/repos/mvdan/sh/releases/latest |
+          jq -er '.assets[] | select(.name | endswith("_linux_amd64")) | .browser_download_url')"
+        curl -fsSL "$asset_url" -o shfmt
+        chmod +x shfmt
+        sudo mv shfmt /usr/bin/
 
     - name: Install shellcheck
       run: |
