@@ -38,19 +38,32 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
 
-    - name: Get changed Docker related files
+    - name: Get changed Docker and repair hook files
       id: changed-files-specific
       uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96  # v47.0.6
       with:
-        files: |
-          .dockerignore
-          .github/workflows/build-image-test.yaml
-          Dockerfile
-          tools/entrypoint.sh
-          tools/install/*.sh
+        files_yaml: |
+          docker:
+          - .dockerignore
+          - .github/workflows/build-image-test.yaml
+          - Dockerfile
+          - hooks/_logging.sh
+          - tools/entrypoint.sh
+          - tools/install/*.sh
+          repair_hook:
+          - .dockerignore
+          - .github/workflows/build-image-test.yaml
+          - .pre-commit-hooks.yaml
+          - Dockerfile
+          - hooks/_logging.sh
+          - hatch.toml
+          - pyproject.toml
+          - src/pre_commit_terraform/**
+          - tests/iac_guard_v_integration_test.py
+          - tools/install/*.sh
 
     - name: Set IMAGE environment variable
-      if: steps.changed-files-specific.outputs.any_changed == 'true'
+      if: steps.changed-files-specific.outputs.docker_any_changed == 'true'
       # Lowercase the org/repo name to allow for workflow to run in forks,
       # which owners have uppercase letters in username
       run: >-
@@ -59,10 +72,10 @@ jobs:
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5  # v4.1.0
-      if: steps.changed-files-specific.outputs.any_changed == 'true'
+      if: steps.changed-files-specific.outputs.docker_any_changed == 'true'
 
     - name: Build if Dockerfile changed
-      if: steps.changed-files-specific.outputs.any_changed == 'true'
+      if: steps.changed-files-specific.outputs.docker_any_changed == 'true'
       uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf  # v7.2.0
       with:
         context: .
@@ -76,7 +89,7 @@ jobs:
         provenance: false
 
     - name: Setup Container Structure Tests
-      if: steps.changed-files-specific.outputs.any_changed == 'true'
+      if: steps.changed-files-specific.outputs.docker_any_changed == 'true'
       env:
         # yamllint disable-line rule:line-length
         # renovate: datasource=github-releases depName=container-structure-test lookupName=GoogleContainerTools/container-structure-test
@@ -92,7 +105,7 @@ jobs:
         && echo $HOME/bin/ >> $GITHUB_PATH
 
     - name: Run structure tests
-      if: steps.changed-files-specific.outputs.any_changed == 'true'
+      if: steps.changed-files-specific.outputs.docker_any_changed == 'true'
       env:
         IMAGE_NAME: ${{ env.IMAGE }}
       run: >-
@@ -102,7 +115,7 @@ jobs:
         --image "${IMAGE_NAME}"
 
     - name: Dive - check image for waste files
-      if: steps.changed-files-specific.outputs.any_changed == 'true'
+      if: steps.changed-files-specific.outputs.docker_any_changed == 'true'
       uses: MaxymVlasov/dive-action@726042660e3c8f7263350e14b202cc35d671db20  # v2.0.0
       with:
         image: ${{ env.IMAGE }}
@@ -113,7 +126,7 @@ jobs:
     # https://github.com/docker/buildx/issues/59#issuecomment-1433097926
     - name: Build Multi-arch docker-image
       if: >-
-        steps.changed-files-specific.outputs.any_changed == 'true'
+        steps.changed-files-specific.outputs.docker_any_changed == 'true'
         && matrix.os == 'ubuntu-latest'
       uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf  # v7.2.0
       with:
@@ -126,3 +139,28 @@ jobs:
         tags: ${{ env.IMAGE }}
         # Fix multi-platform: https://github.com/docker/buildx/issues/1533
         provenance: false
+
+    - name: Test the repair hook with released IaC-Guard-V and Checkov
+      timeout-minutes: 45
+      if: >-
+        !cancelled()
+        && matrix.arch == 'amd64'
+        && steps.changed-files-specific.outputs.repair_hook_any_modified == 'true'
+      run: |
+        # INSTALL_ALL uses latest; pin a qualified pair for the verdict tests.
+        docker build --tag iac-guard-v-test \
+          --build-arg CHECKOV_VERSION=3.4.3 \
+          --build-arg IAC_GUARD_V_VERSION=1.0.4 .
+        mkdir -p .iacgv-test-results
+        docker run --rm \
+          -v "$PWD:/source:ro" -v "$PWD/.iacgv-test-results:/evidence" \
+          -e IACGV_TEST_PRODUCT=/opt/iac-guard-v/bin/python \
+          -e IACGV_TEST_SCANNER=/opt/iac-guard-v/scanner/checkov \
+          -e IACGV_TEST_HOOK_REPO=/source \
+          -e IACGV_TEST_PRE_COMMIT=/usr/bin/pre-commit \
+          -e IACGV_TEST_DIRECTORY=/evidence \
+          --entrypoint /bin/sh iac-guard-v-test -c \
+          '
+            git config --global --add safe.directory /source
+            exec python3 -IB /source/tests/iac_guard_v_integration_test.py -v
+          '
