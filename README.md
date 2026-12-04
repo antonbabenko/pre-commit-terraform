@@ -22,7 +22,8 @@ It can be run:
 * For the entire repository or just for change-related files (e.g., local git stash, last commit, or all changes in a Pull Request)
 
 Want to contribute?
-Check [open issues](https://github.com/antonbabenko/pre-commit-terraform/issues?q=label%3A%22good+first+issue%22+is%3Aopen+sort%3Aupdated-desc)
+Check [open issues](https://github.com/antonbabenko/pre-commit-terraform/issues?q=label%3A%22good+first+issue%22+is%3Aopen+sort%3Aupdated-desc),
+[project structure](docs/project_structure.md),
 and [contributing notes](/.github/CONTRIBUTING.md).
 
 [Latest Github tag]: https://img.shields.io/github/tag/antonbabenko/pre-commit-terraform.svg
@@ -42,6 +43,7 @@ If you want to support the development of `pre-commit-terraform` and [many other
 
 * [Sponsors](#sponsors)
 * [Table of content](#table-of-content)
+* [Project structure](#project-structure)
 * [How to install](#how-to-install)
   * [1. Install dependencies](#1-install-dependencies)
     * [1.1 Custom Terraform binaries and OpenTofu support](#11-custom-terraform-binaries-and-opentofu-support)
@@ -85,6 +87,10 @@ If you want to support the development of `pre-commit-terraform` and [many other
 * [Authors](#authors)
 * [License](#license)
   * [Additional information for users from Russia and Belarus](#additional-information-for-users-from-russia-and-belarus)
+
+## Project structure
+
+See [docs/project_structure.md](docs/project_structure.md) for the directory layout, the two hook types (shell vs Python), and where tests live.
 
 ## How to install
 
@@ -241,7 +247,7 @@ Full list of dependencies and where they are used:
 * [`checkov`][checkov repo] required for `terraform_checkov` hook
 * [`iac-guard-v==1.0.4`](https://pypi.org/project/iac-guard-v/1.0.4/) and a qualified Checkov installation required for `terraform_iac_guard_v`; see its [hook setup](#terraform_iac_guard_v)
 * [`terraform-docs`][terraform-docs repo] 0.12.0+ required for `terraform_docs` hook
-* [`terragrunt`][terragrunt repo] required for `terragrunt_validate` and `terragrunt_valid_inputs` hooks
+* [`terragrunt`][terragrunt repo] required for `terragrunt_fmt`, `terragrunt_validate`, `terragrunt_validate_inputs` and `terragrunt_providers_lock` hooks
 * [`terrascan`][terrascan repo] required for `terrascan` hook
 * [`TFLint`][tflint repo] required for `terraform_tflint` hook
 * [`TFSec`][tfsec repo] required for `terraform_tfsec` hook

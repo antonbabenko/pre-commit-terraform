@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.109.6](https://github.com/antonbabenko/pre-commit-terraform/compare/v1.109.5...v1.109.6) (2026-12-03)
+
+
+### Bug Fixes
+
+* **`terraform_validate`,`terraform_providers_lock`:** Parse `--hook-config` keys that are not first ([#1037](https://github.com/antonbabenko/pre-commit-terraform/issues/1037)) ([ac3a265](https://github.com/antonbabenko/pre-commit-terraform/commit/ac3a2650862a1201d87168d54e72ffee0e4d2855))
+
+## [1.109.5](https://github.com/antonbabenko/pre-commit-terraform/compare/v1.109.4...v1.109.5) (2026-11-11)
+
+
+### Bug Fixes
+
+* Handle GitHub API rate limiting when downloading tools ([#1024](https://github.com/antonbabenko/pre-commit-terraform/issues/1024)) ([a0e1443](https://github.com/antonbabenko/pre-commit-terraform/commit/a0e144327b7d4cfd0e89aa8abf61a1599c86d954))
+
 ## [1.109.4](https://github.com/antonbabenko/pre-commit-terraform/compare/v1.109.3...v1.109.4) (2026-10-30)
 
 
