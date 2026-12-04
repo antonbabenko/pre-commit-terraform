@@ -236,7 +236,7 @@ class ReleasedProductTests(unittest.TestCase):
                 HOOK_ID,
                 '--hook-stage',
                 'manual',
-                '--all-files',
+                '--verbose',
             ],
         )
         self.assertEqual(manual.returncode, 0, manual.stdout)

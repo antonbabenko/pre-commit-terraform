@@ -444,3 +444,15 @@ jobs:
             steps.python-install.outputs.python-version
           }}
         token: ${{ secrets.codecov-token }}
+
+    - name: Test IaC-Guard-V cancellation
+      if: >-
+        inputs.toxenv == 'pytest'
+        && inputs.python-version == '3.12'
+        && (inputs.runner-vm-os == 'ubuntu-24.04'
+            || inputs.runner-vm-os == 'macos-15')
+      env:
+        INPUT_BUILT_WHEEL_NAMES: ${{ inputs.built-wheel-names }}
+      run: >-
+        python -Im tox run -q -e iacgv-process
+        --installpkg "dist/$INPUT_BUILT_WHEEL_NAMES"
