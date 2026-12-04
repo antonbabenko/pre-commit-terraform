@@ -8,7 +8,7 @@ by this test. pre-commit provisions its ordinary adapter environment.
 """
 
 # Standalone unittest runner; deliberately outside the pytest unit namespace.
-# ruff: noqa: INP001, PT009
+# ruff: noqa: INP001
 
 from __future__ import annotations
 
@@ -17,7 +17,17 @@ import os
 import subprocess
 import unittest
 from pathlib import Path
-from typing import TypeAlias
+from typing import TYPE_CHECKING, Final, TypeAlias, cast
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from contextlib import AbstractContextManager
+
+    Subtest: TypeAlias = Callable[
+        [unittest.TestCase, str],
+        AbstractContextManager[None],
+    ]
 
 
 BAD = (
@@ -34,6 +44,9 @@ HOOK_ID = 'terraform_iac_guard_v'
 CONFIG_FILE = '.pre-commit-config.yaml'
 RUN_COMMAND = 'run'
 RUN_PATTERN = 'run-*'
+JSON_LOADS: Final[Callable[[str], object]] = json.loads
+JSON_DUMPS: Final[Callable[[object], str]] = json.dumps
+SUBTEST: Final[Subtest] = unittest.TestCase.subTest
 
 
 PrecommitConfiguration: TypeAlias = tuple[
@@ -131,7 +144,7 @@ class ReleasedProductTests(unittest.TestCase):
             (AFTER, 'CKV_AWS_3=aws_ebs_volume.absent', None),
             (AFTER, 'CKV_AWS_19=aws_ebs_volume.target', None),
         ):
-            with self.subTest(after=after, target=target):
+            with SUBTEST(self, f'{after=} {target=}'):
                 report = self.directory / f'report-{self._sequence}.json'
                 completed = self.command(
                     [
@@ -157,22 +170,27 @@ class ReleasedProductTests(unittest.TestCase):
                         '--quiet',
                     ],
                 )
-                payload = json.loads(
-                    report.read_text()
-                    if report.exists()
-                    else completed.stdout,
+                payload = cast(
+                    'dict[str, object]',
+                    JSON_LOADS(
+                        report.read_text()
+                        if report.exists()
+                        else completed.stdout,
+                    ),
                 )
-                self.assertEqual(completed.returncode, payload['exit_code'])
+                assert completed.returncode == payload['exit_code']
                 if expected is None:
-                    self.assertNotEqual(completed.returncode, 0)
-                    self.assertNotEqual(payload.get('verdict'), 'VERIFIED')
+                    assert completed.returncode != 0
+                    assert payload.get('verdict') != 'VERIFIED'
                 else:
-                    self.assertEqual(completed.returncode, expected)
-                    self.assertEqual(
-                        payload['verdict'],
-                        {0: 'VERIFIED', 1: 'FAILED', 3: 'INCONCLUSIVE'}[
-                            expected
-                        ],
+                    assert completed.returncode == expected
+                    assert (
+                        payload['verdict']
+                        == {
+                            0: 'VERIFIED',
+                            1: 'FAILED',
+                            3: 'INCONCLUSIVE',
+                        }[expected]
                     )
 
     def test_precommit(self) -> None:  # noqa: WPS210 — retain request, reports and process evidence
@@ -183,7 +201,7 @@ class ReleasedProductTests(unittest.TestCase):
             ['after/main.tf', 'after/second.tf'],
             [],
         ):
-            with self.subTest(files=files):
+            with SUBTEST(self, f'{files=}'):
                 reports = self.root / '.git/iac-guard-v/runs'
                 before = set(reports.glob(RUN_PATTERN))
                 completed = self.command(
@@ -197,26 +215,26 @@ class ReleasedProductTests(unittest.TestCase):
                     ],
                     cwd=self.root / AFTER,
                 )
-                self.assertEqual(completed.returncode, 0, completed.stdout)
+                assert completed.returncode == 0, completed.stdout
                 fresh = set(reports.glob(RUN_PATTERN)) - before
-                self.assertEqual(len(fresh), 1)
+                assert len(fresh) == 1
 
     def test_precommit_failure(self) -> None:
         """A real FAILED/1 verifier must fail the outer pre-commit process."""
         config, arguments, _hook = self.configure_precommit()
         arguments[arguments.index('--after=after')] = '--after=unchanged'
-        (self.root / CONFIG_FILE).write_text(json.dumps(config))
+        (self.root / CONFIG_FILE).write_text(JSON_DUMPS(config))
         self.command([GIT, 'add', '.'])
         failed = self.command(
             [self.precommit, RUN_COMMAND, HOOK_ID, '--all-files'],
         )
-        self.assertEqual(failed.returncode, 1, failed.stdout)
+        assert failed.returncode == 1, failed.stdout
 
     def test_manual_stage(self) -> None:  # noqa: WPS210 — explicit stage, request and report evidence
         """Test deliberate commit-stage omission and manual verification."""
         config, _arguments, hook_definition = self.configure_precommit()
         hook_definition['stages'] = ['manual']
-        (self.root / CONFIG_FILE).write_text(json.dumps(config))
+        (self.root / CONFIG_FILE).write_text(JSON_DUMPS(config))
         self.command([GIT, 'add', '.'])
         reports = self.root / '.git/iac-guard-v/runs'
         existing = set(reports.glob(RUN_PATTERN))
@@ -227,8 +245,8 @@ class ReleasedProductTests(unittest.TestCase):
                 '--all-files',
             ],
         )
-        self.assertEqual(omitted.returncode, 0, omitted.stdout)
-        self.assertEqual(set(reports.glob(RUN_PATTERN)), existing)
+        assert omitted.returncode == 0, omitted.stdout
+        assert set(reports.glob(RUN_PATTERN)) == existing
         manual = self.command(
             [
                 self.precommit,
@@ -239,9 +257,9 @@ class ReleasedProductTests(unittest.TestCase):
                 '--verbose',
             ],
         )
-        self.assertEqual(manual.returncode, 0, manual.stdout)
+        assert manual.returncode == 0, manual.stdout
         fresh = set(reports.glob(RUN_PATTERN)) - existing
-        self.assertEqual(len(fresh), 1)
+        assert len(fresh) == 1
         hook_definition.pop('stages')
 
     def configure_precommit(
@@ -277,7 +295,7 @@ class ReleasedProductTests(unittest.TestCase):
                 },
             ],
         }
-        (self.root / CONFIG_FILE).write_text(json.dumps(config))
+        (self.root / CONFIG_FILE).write_text(JSON_DUMPS(config))
         self.command([GIT, 'add', '.'])
         return config, arguments, hook_definition
 
