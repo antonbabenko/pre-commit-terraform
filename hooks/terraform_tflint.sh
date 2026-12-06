@@ -26,9 +26,9 @@ function main {
   # Download Terraform modules before linting so that `tflint` can follow
   # them. Opt-in, because it costs an extra Terraform process start per
   # directory, even when every module is already downloaded.
-  TF_GET=false
+  TF_GET="false"
   if [[ "$(common::get_hook_config_value "--tf-get")" == "true" ]]; then
-    TF_GET=true
+    TF_GET="true"
     TF_PATH="$(common::get_tf_binary_path "")"
     readonly TF_PATH
   fi

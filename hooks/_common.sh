@@ -856,7 +856,7 @@ function common::terraform_get {
   exit_code=$?
 
   if [[ $exit_code -ne 0 ]]; then
-    common::colorify "red" "'terraform get' (or 'tofu get') failed, '$command_name' skipped: $dir_path"
+    common::colorify "red" "'${tf_path##*/} get' failed, '$command_name' skipped: $dir_path"
     echo -e "$get_output\n\n"
   fi
 
