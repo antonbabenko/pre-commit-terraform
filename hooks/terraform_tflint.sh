@@ -13,6 +13,10 @@ function main {
   common::parse_cmdline "$@"
   common::export_provided_env_vars "${ENV_VARS[@]}"
   common::parse_and_export_env_vars
+  # `terraform get` clones `git::` modules, and Git exports `GIT_DIR` and
+  # friends to hook subprocesses inside a linked worktree, which would point
+  # the clone at the parent repository. Other Terraform hooks scrub too.
+  common::scrub_git_env
 
   # JFYI: tflint color already suppressed via PRE_COMMIT_COLOR=never
 
