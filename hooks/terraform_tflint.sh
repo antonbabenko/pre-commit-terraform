@@ -13,9 +13,6 @@ function main {
   common::parse_cmdline "$@"
   common::export_provided_env_vars "${ENV_VARS[@]}"
   common::parse_and_export_env_vars
-  # `terraform get` clones `git::` modules, and Git exports `GIT_DIR` and
-  # friends to hook subprocesses inside a linked worktree, which would point
-  # the clone at the parent repository. Other Terraform hooks scrub too.
   common::scrub_git_env
 
   # JFYI: tflint color already suppressed via PRE_COMMIT_COLOR=never
@@ -30,9 +27,9 @@ function main {
   # them. Opt-in, because it costs an extra Terraform process start per
   # directory, even when every module is already downloaded.
   TF_GET=false
-  if [ "$(common::get_hook_config_value "--tf-get")" == "true" ]; then
+  if [[ "$(common::get_hook_config_value "--tf-get")" == "true" ]]; then
     TF_GET=true
-    TF_PATH=$(common::get_tf_binary_path "")
+    TF_PATH="$(common::get_tf_binary_path "")"
     readonly TF_PATH
   fi
   readonly TF_GET
@@ -86,7 +83,7 @@ function per_dir_hook_unique_part {
   fi
 
   # `tflint` can only inspect modules that are already on disk
-  if [ "$TF_GET" == "true" ]; then
+  if [[ "$TF_GET" == "true" ]]; then
     common::terraform_get "$tool_path" "$dir_path" "$TF_PATH" "$chdir_in_args" || return $?
   fi
 

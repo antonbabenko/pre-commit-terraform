@@ -844,19 +844,19 @@ function common::terraform_get {
   local exit_code
 
   # `-chdir` is a global option, so it must precede the subcommand
-  [[ $chdir_in_args == true ]] && get_args+=("-chdir=$dir_path")
+  [[ $chdir_in_args == "true" ]] && get_args+=("-chdir=$dir_path")
   get_args+=("get")
 
   # Suppress terraform get color
-  if [ "$PRE_COMMIT_COLOR" = "never" ]; then
+  if [[ "$PRE_COMMIT_COLOR" == "never" ]]; then
     get_args+=("-no-color")
   fi
 
   get_output=$("$tf_path" "${get_args[@]}" 2>&1)
   exit_code=$?
 
-  if [ $exit_code -ne 0 ]; then
-    common::colorify "red" "'terraform get' failed, '$command_name' skipped: $dir_path"
+  if [[ $exit_code -ne 0 ]]; then
+    common::colorify "red" "'terraform get' (or 'tofu get') failed, '$command_name' skipped: $dir_path"
     echo -e "$get_output\n\n"
   fi
 
