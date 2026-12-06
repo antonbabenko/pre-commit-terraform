@@ -13,6 +13,7 @@ thing that separates the two modes: whether Terraform ran at all.
 Without the flag the recording must stay empty; with it, exactly one
 `get` invocation must be recorded.
 """
+
 from __future__ import annotations
 
 import os
@@ -67,9 +68,7 @@ def _write_recording_stub(  # pragma: win32 no cover
         log_path: File the stub appends each invocation's arguments to.
     """
     script = (
-        '#!/usr/bin/env bash\n'
-        f'printf "%s\\n" "$*" >> "{log_path}"\n'
-        'exit 0\n'
+        f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{log_path}"\nexit 0\n'
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(script, encoding=ENCODING)
