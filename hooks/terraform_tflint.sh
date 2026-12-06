@@ -75,11 +75,11 @@ function per_dir_hook_unique_part {
   shift 4
   local -a -r args=("$@")
 
-  local chdir_in_args=false
+  local chdir_in_args="false"
 
   if [ "$change_dir_in_unique_part" == "delegate_chdir" ]; then
     local dir_args="--chdir=$dir_path"
-    chdir_in_args=true
+    chdir_in_args="true"
   fi
 
   # `tflint` can only inspect modules that are already on disk

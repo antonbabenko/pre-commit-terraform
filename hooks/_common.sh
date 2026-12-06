@@ -844,7 +844,7 @@ function common::terraform_get {
   local exit_code
 
   # `-chdir` is a global option, so it must precede the subcommand
-  [[ $chdir_in_args == "true" ]] && get_args+=("-chdir=$dir_path")
+  [[ "$chdir_in_args" == "true" ]] && get_args+=("-chdir=$dir_path")
   get_args+=("get")
 
   # Suppress terraform get color
