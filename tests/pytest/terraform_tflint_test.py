@@ -3,15 +3,15 @@
 `terraform_tflint` can only inspect modules that already exist under
 `.terraform/modules`, so a rule that follows a remote module fails with
 `module is not found. Did you run "terraform init"?`. The hook gained an
-opt-in `--hook-config=--tf-get=true` that runs `terraform get` in every
+opt-in `--hook-config=--run-tf-get=true` that runs `terraform get` in every
 directory before `tflint` starts, the same way `terraform_validate`
 reuses `common::terraform_init`.
 
 The test drives the real hook script as a subprocess with stub `tflint`
-and `terraform` binaries that record their argv, so it observes the only
-thing that separates the two modes: whether Terraform ran at all.
-Without the flag the recording must stay empty; with it, exactly one
-`get` invocation must be recorded.
+and `terraform` binaries that append their name and argv to one shared
+log, so it observes what the hook did and in which order: whether
+Terraform ran at all, with which arguments, and whether `tflint` ran
+after it.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -39,11 +40,17 @@ ENCODING = 'utf-8'
 
 BASH = shutil.which('bash') or 'bash'
 
-TF_GET_ARG = '--hook-config=--tf-get=true'
+TF_GET_ARG = '--hook-config=--run-tf-get=true'
 # `common::terraform_get` appends `-no-color` because the hook is run with
 # `PRE_COMMIT_COLOR=never` below, exactly as `terraform_validate` does.
-TF_GET_CALL = 'get -no-color\n'
-NO_CALL = ''
+TFLINT_INIT_CALL = 'tflint --init\n'
+TFLINT_CALL = 'tflint\n'
+TF_GET_CALL = 'terraform get -no-color\n'
+
+# Placeholder replaced with the directory holding the stub binaries.
+BIN_DIR_PLACEHOLDER = '{bin_dir}'
+
+IGNORED_WARNING = "'--run-tf-get' is ignored"
 
 HOOK_TIMEOUT_SECONDS = 300
 
@@ -60,16 +67,24 @@ pytestmark = pytest.mark.skipif(
 def _write_recording_stub(  # pragma: win32 no cover
     path: Path,
     log_path: Path,
+    exit_code: int = 0,
 ) -> None:
-    """Write a fake binary that records its argv and exits 0.
+    """Write a fake binary that records its argv and exits.
 
     Args:
         path: Location to create the executable stub at.
-        log_path: File the stub appends each invocation's arguments to.
+        log_path: File the stub appends each invocation to, as
+            `<binary name> <arguments>`.
+        exit_code: Exit code the stub finishes with.
     """
-    script = (
-        f'#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "{log_path}"\nexit 0\n'
+    script_lines = (
+        '#!/usr/bin/env bash',
+        'args="$*"',
+        rf'printf "%s\n" "${{0##*/}}${{args:+ $args}}" >> "{log_path}"',
+        f'exit {exit_code}',
+        '',
     )
+    script = '\n'.join(script_lines)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(script, encoding=ENCODING)
     exec_bits = stat.S_IEXEC | stat.S_IXGRP | stat.S_IXOTH
@@ -125,7 +140,10 @@ def _run_hook(  # pragma: win32 no cover
         (
             BASH,
             str(hook_path),
-            *hook_config_args,
+            *(
+                arg.replace(BIN_DIR_PLACEHOLDER, str(bin_dir))
+                for arg in hook_config_args
+            ),
             '--',
             TF_FILE_NAME,
         ),
@@ -139,38 +157,126 @@ def _run_hook(  # pragma: win32 no cover
     )
 
 
+class HookCase(NamedTuple):
+    """One hook invocation and what the stubs must observe.
+
+    Attributes:
+        hook_config_args: `--hook-config` values to pass to the hook.
+        expected_calls: Exact stub transcript this case allows.
+        terraform_exit_code: Exit code of the stub Terraform binaries.
+        expect_success: Whether the hook is expected to exit with 0.
+        expect_warning: Whether the hook is expected to warn that
+            `--run-tf-get` was ignored.
+    """
+
+    hook_config_args: tuple[str, ...]
+    expected_calls: str
+    terraform_exit_code: int = 0
+    expect_success: bool = True
+    expect_warning: bool = False
+
+
 @pytest.mark.parametrize(
-    ('hook_config_args', 'expected_calls'),
+    'case',
     (
-        pytest.param((), NO_CALL, id='tf-get-disabled'),
-        pytest.param((TF_GET_ARG,), TF_GET_CALL, id='tf-get-enabled'),
+        pytest.param(
+            HookCase((), TFLINT_INIT_CALL + TFLINT_CALL),
+            id='tf-get-disabled',
+        ),
+        pytest.param(
+            HookCase(
+                (TF_GET_ARG,),
+                TFLINT_INIT_CALL + TF_GET_CALL + TFLINT_CALL,
+            ),
+            id='tf-get-enabled',
+        ),
+        pytest.param(
+            HookCase(
+                (TF_GET_ARG, '--hook-config=--delegate-chdir'),
+                (
+                    TFLINT_INIT_CALL
+                    + 'terraform -chdir=. get -no-color\n'
+                    + 'tflint --chdir=.\n'
+                ),
+            ),
+            id='tf-get-with-delegate-chdir',
+        ),
+        pytest.param(
+            HookCase(
+                (TF_GET_ARG,),
+                TFLINT_INIT_CALL + TF_GET_CALL,
+                terraform_exit_code=1,
+                expect_success=False,
+            ),
+            id='tf-get-failure-skips-tflint',
+        ),
+        pytest.param(
+            HookCase(
+                (
+                    TF_GET_ARG,
+                    f'--hook-config=--tf-path={BIN_DIR_PLACEHOLDER}/tofu',
+                ),
+                f'{TFLINT_INIT_CALL}tofu get -no-color\n{TFLINT_CALL}',
+            ),
+            id='tf-get-uses-tf-path',
+        ),
+        pytest.param(
+            HookCase(
+                ('--hook-config=--run-tf-get',),
+                TFLINT_INIT_CALL + TFLINT_CALL,
+                expect_warning=True,
+            ),
+            id='tf-get-bare-flag-warns',
+        ),
+        pytest.param(
+            HookCase(
+                ('--hook-config=--run-tf-get=True',),
+                TFLINT_INIT_CALL + TFLINT_CALL,
+                expect_warning=True,
+            ),
+            id='tf-get-other-value-warns',
+        ),
+        pytest.param(
+            HookCase(
+                ('--hook-config=--run-tf-get=true; --parallelism-limit=1',),
+                TFLINT_INIT_CALL + TFLINT_CALL,
+                expect_warning=True,
+            ),
+            id='tf-get-grouped-with-other-setting-warns',
+        ),
     ),
 )
 def test_tf_get_runs_only_when_requested(  # pragma: win32 no cover
     tf_dir: Path,
     tmp_path: Path,
-    hook_config_args: tuple[str, ...],
-    expected_calls: str,
+    case: HookCase,
 ) -> None:
-    """Check Terraform is invoked only when `--tf-get=true` is set.
+    """Check Terraform is invoked only when `--run-tf-get=true` is set.
 
     Args:
         tf_dir: Directory with the Terraform file the hook lints.
         tmp_path: Pytest-provided temporary directory.
-        hook_config_args: `--hook-config` values for this case.
-        expected_calls: Exact stub Terraform transcript this case allows.
+        case: Hook arguments and the outcome expected for them.
     """
     bin_dir = tmp_path / 'bin'
-    tf_log_path = tmp_path / 'terraform-invocations.log'
+    calls_log_path = tmp_path / 'invocations.log'
     # Created up front so the assertion below reads it unconditionally: an
     # `exists()` guard would leave one branch unexecuted under the suite's
     # 100%-branch-coverage requirement.
-    tf_log_path.write_text('', encoding=ENCODING)
-    _write_recording_stub(bin_dir / 'terraform', tf_log_path)
-    _write_recording_stub(bin_dir / 'tflint', tmp_path / 'tflint.log')
+    calls_log_path.write_text('', encoding=ENCODING)
+    for terraform_binary in ('terraform', 'tofu'):
+        _write_recording_stub(
+            bin_dir / terraform_binary,
+            calls_log_path,
+            case.terraform_exit_code,
+        )
+    _write_recording_stub(bin_dir / 'tflint', calls_log_path)
 
-    hook_run = _run_hook(hook_config_args, cwd=tf_dir, bin_dir=bin_dir)
+    hook_run = _run_hook(case.hook_config_args, cwd=tf_dir, bin_dir=bin_dir)
 
-    tf_calls = tf_log_path.read_text(encoding=ENCODING)
-    assert tf_calls == expected_calls, hook_run.stdout
-    assert hook_run.returncode == 0, hook_run.stdout
+    calls = calls_log_path.read_text(encoding=ENCODING)
+    assert calls == case.expected_calls, hook_run.stdout
+    assert (hook_run.returncode == 0) is case.expect_success, hook_run.stdout
+    assert (IGNORED_WARNING in hook_run.stdout) is case.expect_warning, (
+        hook_run.stdout
+    )
