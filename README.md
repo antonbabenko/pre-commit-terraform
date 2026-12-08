@@ -992,6 +992,8 @@ To replicate functionality in `terraform_docs` hook:
 
     Use exactly `--hook-config=--run-tf-get=true`, one setting per `--hook-config`; anything else is ignored with a warning. Terraform/OpenTofu binary is [found the same way as in other hooks](#11-custom-terraform-binaries-and-opentofu-support).
 
+    No Terraform/OpenTofu installed? Add `--hook-config=--tf-version=<version>` to download and cache that version. Pick OpenTofu or custom binary path with [`--hook-config=--tf-path=opentofu`](#11-custom-terraform-binaries-and-opentofu-support).
+
 ### terraform_tfsec (deprecated)
 
 **DEPRECATED**. [tfsec was replaced by trivy](https://github.com/aquasecurity/tfsec/discussions/1994), so please use [`terraform_trivy`](#terraform_trivy).

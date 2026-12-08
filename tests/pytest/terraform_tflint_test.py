@@ -17,6 +17,7 @@ after it.
 from __future__ import annotations
 
 import os
+import platform
 import shutil
 import stat
 import subprocess
@@ -49,6 +50,9 @@ TF_GET_CALL = 'terraform get -no-color\n'
 
 # Placeholder replaced with the directory holding the stub binaries.
 BIN_DIR_PLACEHOLDER = '{bin_dir}'
+
+TF_VERSION = '1.9.0'
+TERRAFORM = 'terraform'
 
 IGNORED_WARNING = "'--run-tf-get' is ignored"
 
@@ -112,6 +116,7 @@ def _run_hook(  # pragma: win32 no cover
     *,
     cwd: Path,
     bin_dir: Path,
+    cache_dir: Path,
 ) -> subprocess.CompletedProcess[str]:
     """Invoke the hook on the Terraform file with the given arguments.
 
@@ -119,6 +124,7 @@ def _run_hook(  # pragma: win32 no cover
         hook_config_args: `--hook-config` values to pass to the hook.
         cwd: Directory to run the hook from.
         bin_dir: Directory holding the stubs, prepended to `PATH`.
+        cache_dir: Tool cache root the hook is pointed at.
 
     Returns:
         The completed process, with stderr folded into `.stdout`.
@@ -132,6 +138,7 @@ def _run_hook(  # pragma: win32 no cover
         'PATH': f'{bin_dir}{os.pathsep}{os.environ["PATH"]}',
         'HOME': os.environ.get('HOME', ''),
         'LC_ALL': 'C',
+        'PCT_TOOL_CACHE_DIR': str(cache_dir),
         # Keeps `common::colorify` output plain, so the transcript assertions
         # below are not defeated by ANSI escapes.
         'PRE_COMMIT_COLOR': 'never',
@@ -264,7 +271,7 @@ def test_tf_get_runs_only_when_requested(  # pragma: win32 no cover
     # `exists()` guard would leave one branch unexecuted under the suite's
     # 100%-branch-coverage requirement.
     calls_log_path.write_text('', encoding=ENCODING)
-    for terraform_binary in ('terraform', 'tofu'):
+    for terraform_binary in (TERRAFORM, 'tofu'):
         _write_recording_stub(
             bin_dir / terraform_binary,
             calls_log_path,
@@ -272,7 +279,12 @@ def test_tf_get_runs_only_when_requested(  # pragma: win32 no cover
         )
     _write_recording_stub(bin_dir / 'tflint', calls_log_path)
 
-    hook_run = _run_hook(case.hook_config_args, cwd=tf_dir, bin_dir=bin_dir)
+    hook_run = _run_hook(
+        case.hook_config_args,
+        cwd=tf_dir,
+        bin_dir=bin_dir,
+        cache_dir=tmp_path / 'cache',
+    )
 
     calls = calls_log_path.read_text(encoding=ENCODING)
     assert calls == case.expected_calls, hook_run.stdout
@@ -280,3 +292,73 @@ def test_tf_get_runs_only_when_requested(  # pragma: win32 no cover
     assert (IGNORED_WARNING in hook_run.stdout) is case.expect_warning, (
         hook_run.stdout
     )
+
+
+def _os_arch() -> str:  # pragma: win32 no cover
+    """Build the `<os>_<arch>` cache-path segment for this host.
+
+    Mirrors `common::detect_os_arch` (hooks/_common.sh).
+
+    Returns:
+        `<os>_<arch>`, e.g. `linux_amd64` or `darwin_arm64`.
+    """
+    machine = platform.machine()
+    arch = {'x86_64': 'amd64', 'aarch64': 'arm64'}.get(machine, machine)
+    os_name = platform.system().lower()
+    return f'{os_name}_{arch}'
+
+
+@pytest.mark.parametrize(
+    ('tf_path_args', 'cache_tool', 'cache_binary'),
+    (
+        pytest.param((), TERRAFORM, TERRAFORM, id=TERRAFORM),
+        pytest.param(
+            ('--hook-config=--tf-path=opentofu',),
+            'opentofu',
+            'tofu',
+            id='opentofu',
+        ),
+    ),
+)
+def test_tf_version_uses_cached_binary(  # pragma: win32 no cover
+    tf_dir: Path,
+    tmp_path: Path,
+    tf_path_args: tuple[str, ...],
+    cache_tool: str,
+    cache_binary: str,
+) -> None:
+    """Check `--tf-version` resolves Terraform/OpenTofu from the tool cache.
+
+    Args:
+        tf_dir: Directory with the Terraform file the hook lints.
+        tmp_path: Pytest-provided temporary directory.
+        tf_path_args: `--tf-path` hook-config choosing Terraform or OpenTofu.
+        cache_tool: Cache directory name of the pinned tool.
+        cache_binary: Binary name inside the cache entry.
+    """
+    bin_dir = tmp_path / 'bin'
+    cache_dir = tmp_path / 'cache'
+    calls_log_path = tmp_path / 'invocations.log'
+    calls_log_path.write_text('', encoding=ENCODING)
+    _write_recording_stub(bin_dir / 'tflint', calls_log_path)
+    _write_recording_stub(
+        cache_dir / cache_tool / TF_VERSION / _os_arch() / cache_binary,
+        calls_log_path,
+    )
+
+    hook_run = _run_hook(
+        (
+            TF_GET_ARG,
+            f'--hook-config=--tf-version={TF_VERSION}',
+            *tf_path_args,
+        ),
+        cwd=tf_dir,
+        bin_dir=bin_dir,
+        cache_dir=cache_dir,
+    )
+
+    calls = calls_log_path.read_text(encoding=ENCODING)
+    assert calls == (
+        f'{TFLINT_INIT_CALL}{cache_binary} get -no-color\n{TFLINT_CALL}'
+    ), hook_run.stdout
+    assert hook_run.returncode == 0, hook_run.stdout

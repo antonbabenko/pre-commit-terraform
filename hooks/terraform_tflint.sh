@@ -29,7 +29,7 @@ function main {
   TF_GET="false"
   if [[ "$(common::get_hook_config_value "--run-tf-get")" == "true" ]]; then
     TF_GET="true"
-    TF_PATH=$(common::get_tf_binary_path "") || exit $?
+    TF_PATH=$(common::get_tf_binary_path "$(common::get_hook_config_value "--tf-version")") || exit $?
     readonly TF_PATH
   elif [[ "${HOOK_CONFIG[*]}" == *"--run-tf-get"* ]]; then
     # Bare flag, a value other than `true`, or `--run-tf-get=true` grouped with other settings
