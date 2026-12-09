@@ -81,6 +81,7 @@ If you want to support the development of `pre-commit-terraform` and [many other
   * [About Docker image security](#about-docker-image-security)
   * [File Permissions](#file-permissions)
   * [Download Terraform modules from private GitHub repositories](#download-terraform-modules-from-private-github-repositories)
+  * [Download Terraform modules over SSH](#download-terraform-modules-over-ssh)
   * [Mount tools cache directory](#mount-tools-cache-directory)
 * [GitHub Actions](#github-actions)
 * [Authors](#authors)
@@ -1391,6 +1392,10 @@ Finally, you can execute `docker run` with an additional volume mount so that th
 # .netrc needs to be in /root/ dir
 docker run --rm -e "USERID=$(id -u):$(id -g)" -v ~/.netrc:/root/.netrc -v $(pwd):/lint -w /lint ghcr.io/antonbabenko/pre-commit-terraform:latest run -a
 ```
+
+### Download Terraform modules over SSH
+
+The Docker image includes `openssh-client`. See [Access Terraform modules over SSH from Docker](docs/ssh.md) for SSH-agent forwarding and read-only private-key/`known_hosts` mounts usable by `terraform_validate` and other hooks that run `terraform init`.
 
 ### Mount tools cache directory
 
