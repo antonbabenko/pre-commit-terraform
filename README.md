@@ -62,6 +62,7 @@ If you want to support the development of `pre-commit-terraform` and [many other
     * [Keeping pinned versions up-to-date using Renovate](#keeping-pinned-versions-up-to-date-using-renovate)
   * [Many hooks: Parallelism](#many-hooks-parallelism)
   * [checkov (deprecated) and terraform\_checkov](#checkov-deprecated-and-terraform_checkov)
+  * [terraform\_iac\_guard\_v](#terraform_iac_guard_v)
   * [infracost\_breakdown](#infracost_breakdown)
   * [terraform\_docs](#terraform_docs)
   * [terraform\_docs\_replace (deprecated)](#terraform_docs_replace-deprecated)
@@ -244,6 +245,7 @@ Full list of dependencies and where they are used:
   <sub><sup>Hope that it all will work.
   </sup></sub></sup></sub></sup></sub></sup></sub></sup></sub></sup></sub></sup></sub></sup></sub></sup></sub><br><br>
 * [`checkov`][checkov repo] required for `terraform_checkov` hook
+* [`iac-guard-v==1.0.4`](https://pypi.org/project/iac-guard-v/1.0.4/) and a qualified Checkov installation required for `terraform_iac_guard_v`; see its [hook setup](#terraform_iac_guard_v)
 * [`terraform-docs`][terraform-docs repo] 0.12.0+ required for `terraform_docs` hook
 * [`terragrunt`][terragrunt repo] required for `terragrunt_fmt`, `terragrunt_validate`, `terragrunt_validate_inputs` and `terragrunt_providers_lock` hooks
 * [`terrascan`][terrascan repo] required for `terrascan` hook
@@ -342,6 +344,7 @@ There are several [pre-commit](https://pre-commit.com/) hooks to keep Terraform 
 | `terraform_docs_replace`                               | Runs `terraform-docs` and pipes the output directly to README.md. **DEPRECATED**, see [#248](https://github.com/antonbabenko/pre-commit-terraform/issues/248). [Hook notes](#terraform_docs_replace-deprecated)                  | `python3`, `terraform-docs`                                                          |
 | `terraform_docs_without_`<br>`aggregate_type_defaults` | Inserts input and output documentation into `README.md` without aggregate type defaults. Hook notes same as for [terraform_docs](#terraform_docs)                                                                                | `terraform-docs`                                                                     |
 | `terraform_fmt`                                        | Reformat all Terraform configuration files to a canonical format. [Hook notes](#terraform_fmt)                                                                                                                                   | -                                                                                    |
+| `terraform_iac_guard_v` | Verify a declared trusted before/after Terraform repair with [IaC-Guard-V](https://github.com/lokesh0186/iac-guard-v). [Hook notes](#terraform_iac_guard_v) | Python 3.10+, separately installed `iac-guard-v==1.0.4` (Python 3.10–3.13), qualified Checkov |
 | `terraform_providers_lock`                             | Updates provider signatures in [dependency lock files](https://www.terraform.io/docs/cli/commands/providers/lock.html). [Hook notes](#terraform_providers_lock)                                                                  | -                                                                                    |
 | `terraform_tflint`                                     | Validates all Terraform configuration files with [TFLint][tflint repo]. [Available TFLint rules](https://github.com/terraform-linters/tflint-ruleset-terraform/blob/main/docs/rules/README.md). [Hook notes](#terraform_tflint). | `tflint`                                                                             |
 | `terraform_tfsec`                                      | [TFSec][tfsec repo] static analysis of terraform templates to spot potential security issues. **DEPRECATED**, use `terraform_trivy`. [Hook notes](#terraform_tfsec-deprecated)                                                   | `tfsec`                                                                              |
@@ -360,6 +363,10 @@ Check the [source file](https://github.com/antonbabenko/pre-commit-terraform/blo
 ## Hooks usage notes and examples
 
 ### Known limitations
+
+`terraform_iac_guard_v` uses its own explicit arguments and repository-level
+execution; the generic argument/environment and parallelism options below do
+not apply. See its [usage notes](#terraform_iac_guard_v).
 
 Terraform operates on a per-dir basis, while `pre-commit` framework only supports files and files that exist. This means if you only remove the TF-related file without any other changes in the same dir, checks will be skipped. Example and details [here](https://github.com/pre-commit/pre-commit/issues/3048).
 
@@ -621,6 +628,57 @@ For deprecated hook you need to specify each argument separately:
     "--skip-check", "CKV2_AWS_8",
   ]
 ```
+
+### terraform_iac_guard_v
+
+Verify a specific Terraform repair on demand. The hook passes when IaC-Guard-V
+verifies that the selected Checkov check failed before and passed afterward on
+the same resource.
+
+1. Run your usual Checkov scan, record the check ID and resource address,
+   and save the original Terraform directory as `verification/before`.
+2. Apply the fix yourself or with an AI tool. Save the candidate directory as
+   `verification/after`. Keep both snapshots and the hook config under your control.
+3. Configure the hook for that pair and target, then run it before committing.
+
+Follow the [IaC-Guard-V setup guide][iacgv setup], substituting
+`iac-guard-v==1.0.4` and `checkov==3.4.3` for this EBS encryption example.
+See [Checkov compatibility][iacgv compatibility] for other supported pairs.
+
+```yaml
+repos:
+- repo: https://github.com/antonbabenko/pre-commit-terraform
+  rev: <VERSION>  # Release or commit containing the hook
+  hooks:
+  - id: terraform_iac_guard_v
+    stages: [manual]
+    args:
+    - --iacgv-python=/absolute/path/to/product/bin/python
+    - --checkov-executable=/absolute/path/to/checkov/bin/checkov
+    - --local-trusted
+    - --before=verification/before
+    - --after=verification/after
+    - --framework=terraform
+    - --target=CKV_AWS_3=aws_ebs_volume.target
+```
+
+Stage the configuration and run:
+
+```bash
+pre-commit run terraform_iac_guard_v --hook-stage manual --verbose
+```
+
+The hook runs once for the configured pair, even with no staged Terraform
+files. Relative snapshot paths start at the Git root. The hook prints the
+report path and fails if the repair cannot be verified. Omit
+`stages: [manual]` to run at commit time.
+
+For Docker, build with `IAC_GUARD_V_VERSION=1.0.4` and `CHECKOV_VERSION=3.4.3`
+as build arguments. Use `/opt/iac-guard-v/bin/python` and
+`/opt/iac-guard-v/scanner/checkov` in the example.
+
+[iacgv setup]: https://github.com/lokesh0186/iac-guard-v/blob/v1.0.4/docs/ADVANCED_INSTALLATION.md#install-from-pypi
+[iacgv compatibility]: https://github.com/lokesh0186/iac-guard-v/blob/v1.0.4/docs/CHECKOV_COMPATIBILITY.md
 
 ### infracost_breakdown
 
