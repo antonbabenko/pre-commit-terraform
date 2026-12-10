@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+# [1.110.0](https://github.com/antonbabenko/pre-commit-terraform/compare/v1.109.6...v1.110.0) (2026-12-10)
+
+
+### Features
+
+* **`terraform_tflint`:** Add opt-in `terraform get` for remote modules via `--hook-config=--run-tf-get=true` ([#1039](https://github.com/antonbabenko/pre-commit-terraform/issues/1039)) ([a7af32b](https://github.com/antonbabenko/pre-commit-terraform/commit/a7af32bb72722dcc340e4278d15cfb66255a7995))
+
 ## [1.109.6](https://github.com/antonbabenko/pre-commit-terraform/compare/v1.109.5...v1.109.6) (2026-12-03)
 
 
