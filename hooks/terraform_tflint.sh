@@ -13,6 +13,7 @@ function main {
   common::parse_cmdline "$@"
   common::export_provided_env_vars "${ENV_VARS[@]}"
   common::parse_and_export_env_vars
+  common::scrub_git_env
 
   # JFYI: tflint color already suppressed via PRE_COMMIT_COLOR=never
 
@@ -21,6 +22,22 @@ function main {
   local tool_path
   tool_path=$(common::resolve_tool_path "$tool_name" "$tool_version") || exit $?
   readonly tool_path
+
+  # Download Terraform modules before linting so that `tflint` can follow
+  # them. Opt-in, because it costs an extra Terraform process start per
+  # directory, even when every module is already downloaded.
+  TF_GET="false"
+  if [[ "$(common::get_hook_config_value "--run-tf-get")" == "true" ]]; then
+    TF_GET="true"
+    TF_PATH=$(common::get_tf_binary_path "$(common::get_hook_config_value "--tf-version")") || exit $?
+    readonly TF_PATH
+  elif [[ "${HOOK_CONFIG[*]}" == *"--run-tf-get"* ]]; then
+    # Bare flag, a value other than `true`, or `--run-tf-get=true` grouped with other settings
+    common::colorify "yellow" "WARNING: '--run-tf-get' is ignored." \
+      "It must be passed as '--hook-config=--run-tf-get=true'," \
+      "one setting per '--hook-config' argument."
+  fi
+  readonly TF_GET
 
   # Run `tflint --init` for check that plugins installed.
   # It should run once on whole repo.
@@ -63,8 +80,16 @@ function per_dir_hook_unique_part {
   shift 4
   local -a -r args=("$@")
 
+  local chdir_in_args="false"
+
   if [ "$change_dir_in_unique_part" == "delegate_chdir" ]; then
     local dir_args="--chdir=$dir_path"
+    chdir_in_args="true"
+  fi
+
+  # `tflint` can only inspect modules that are already on disk
+  if [[ "$TF_GET" == "true" ]]; then
+    common::terraform_get "$tool_path" "$dir_path" "$TF_PATH" "$chdir_in_args" || return $?
   fi
 
   # shellcheck disable=SC2086 # we need to remove the arg if its unset
