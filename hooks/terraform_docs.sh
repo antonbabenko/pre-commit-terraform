@@ -166,11 +166,11 @@ function terraform_docs {
     local config_output_file
     # Get latest non-commented `output.file` from `.terraform-docs.yml`
     config_output_file=$(grep -A1000 -e '^output:$' "$config_file" 2> /dev/null | grep -E '^[[:space:]]+file:' | tail -n 1) || true
+    # Extract filename from `output.file` line, without a trailing comment
+    config_output_file=$(echo "${config_output_file%%[[:space:]]#*}" | awk -F':' '{print $2}' | tr -d '[:space:]"' | tr -d "'")
 
+    # `file: ""` is the `terraform-docs` default and means that it is not set
     if [[ $config_output_file ]]; then
-      # Extract filename from `output.file` line
-      config_output_file=$(echo "$config_output_file" | awk -F':' '{print $2}' | tr -d '[:space:]"' | tr -d "'")
-
       if [[ $use_path_to_file == true && "$config_output_file" != "$output_file" ]]; then
         common::colorify "yellow" "NOTE: You set both '--hook-config=--path-to-file=$output_file' and 'output.file: $config_output_file' in '$config_file'"
         common::colorify "yellow" "      'output.file' from '$config_file' will be used."
@@ -183,8 +183,8 @@ function terraform_docs {
     local config_output_mode
     config_output_mode=$(grep -A1000 -e '^output:$' "$config_file" 2> /dev/null | grep -E '^[[:space:]]+mode:' | tail -n 1) || true
     if [[ $config_output_mode ]]; then
-      # Extract mode from `output.mode` line
-      output_mode=$(echo "$config_output_mode" | awk -F':' '{print $2}' | tr -d '[:space:]"' | tr -d "'")
+      # Extract mode from `output.mode` line, without a trailing comment
+      output_mode=$(echo "${config_output_mode%%[[:space:]]#*}" | awk -F':' '{print $2}' | tr -d '[:space:]"' | tr -d "'")
     fi
 
     # Suppress terraform_docs color
